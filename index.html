@@ -14,7 +14,7 @@ canvas#c{position:absolute;left:0;top:0;touch-action:none;display:block}
 #hud{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 0;pointer-events:none}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .seg{display:flex;background:rgba(255,255,255,.08);border-radius:999px;padding:3px;pointer-events:auto}
-.seg button{border:0;background:transparent;color:#bfb6e8;font:700 13px system-ui;padding:7px 14px;border-radius:999px}
+.seg button{border:0;background:transparent;color:#bfb6e8;font:700 12px system-ui;padding:7px 11px;border-radius:999px}
 .seg button.on{background:linear-gradient(180deg,#8d6bff,#6a46ee);color:#fff;box-shadow:0 2px 8px rgba(106,70,238,.5)}
 .ibtn{pointer-events:auto;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:17px;display:grid;place-items:center}
 .ibtn:active,.btn:active,.seg button:active{transform:scale(.94)}
@@ -67,6 +67,31 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
 #mTitle .stack{width:100%;max-width:300px}
 #mTitle .btn{font-size:18px;padding:15px 22px}
 #titleBest{margin-top:22px;font:700 13px system-ui;color:#ffd166;letter-spacing:.08em;text-transform:uppercase}
+#lvGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-height:48vh;overflow-y:auto;touch-action:pan-y;padding:4px 2px 8px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
+.lv{border:0;border-radius:14px;padding:8px 0 6px;color:#fff;background:linear-gradient(180deg,#5b3fd0,#3f2a9c);box-shadow:0 3px 0 #2a1a78;font:900 18px/1 system-ui;display:flex;flex-direction:column;align-items:center;gap:5px}
+.lv:active{transform:scale(.95)}
+.lv.lock{background:rgba(255,255,255,.07);box-shadow:none;color:#7c72aa}
+.lv.cur{outline:2px solid #8fe3d4}
+.lv .ss{display:flex;gap:1px;height:12px}
+.lv .ss svg{width:12px;height:12px}
+.lv .lk{font-size:13px;height:12px;line-height:12px}
+.card.wide{max-width:360px}
+#lvTotal{display:flex;justify-content:center;align-items:center;gap:6px}
+.starrow{display:flex;justify-content:center;gap:10px;margin:8px 0 6px;height:84px;align-items:center}
+.st{width:70px;height:70px;position:relative;transform:scale(.8)}
+.st svg{width:100%;height:100%;display:block}
+.st .on{display:none}
+.st.pop{animation:starpop .6s cubic-bezier(.2,1.6,.4,1) forwards}
+.st.pop .on{display:block;filter:drop-shadow(0 0 14px rgba(255,200,60,.9))}
+.st.pop .off{display:none}
+.st::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid rgba(255,220,120,.9);opacity:0;transform:scale(.4)}
+.st.pop::after{animation:ring .7s ease-out forwards}
+.st:nth-child(2){margin-top:-14px}
+@keyframes starpop{0%{transform:scale(.2) rotate(-60deg);opacity:.2}60%{transform:scale(1.35) rotate(12deg);opacity:1}100%{transform:scale(1.05) rotate(0)}}
+@keyframes ring{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(1.7)}}
+.card.glow{box-shadow:0 0 0 2px rgba(255,209,102,.7),0 0 50px rgba(255,190,60,.55),0 20px 60px rgba(0,0,0,.6)}
+.row2{display:flex;gap:10px;width:100%}.row2 .btn{flex:1;padding-left:8px;padding-right:8px}
+#mSet .btn{padding-top:10px;padding-bottom:10px}
 #toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(0,0,0,.8);padding:10px 16px;border-radius:12px;font:700 13px system-ui;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1}
 </style>
@@ -76,12 +101,12 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
   <canvas id="c"></canvas>
   <div id="hud">
     <div class="row">
-      <div class="seg"><button id="mEndless" data-i18n="endless"></button><button id="mDaily" data-i18n="daily"></button></div>
+      <div class="seg"><button id="mEndless" data-i18n="endless"></button><button id="mDaily" data-i18n="daily"></button><button id="mLevelBtn" data-i18n="levels"></button></div>
       <div class="right"><button class="ibtn" id="soundBtn" aria-label="Sound">&#128266;</button><button class="ibtn" id="gearBtn" aria-label="Settings">&#9881;</button></div>
     </div>
     <div id="scores">
       <div id="scoreBox"><div class="lbl" data-i18n="score"></div><div id="score">0</div></div>
-      <div id="bestBox"><div class="lbl" data-i18n="best"></div><div id="best">0</div><div id="tag"></div></div>
+      <div id="bestBox"><div class="lbl" id="bestLbl"></div><div id="best">0</div><div id="tag"></div></div>
     </div>
   </div>
   <div id="combo"><span class="pill"><span id="comboTxt"></span><span class="pips" id="pips"></span></span></div>
@@ -102,17 +127,27 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
     <h2 data-i18n="settings"></h2>
     <div class="setrow"><span data-i18n="sound"></span><button class="btn ghost" id="sndToggle" style="padding:8px 16px;font-size:14px"></button></div>
     <div class="setrow"><span data-i18n="language"></span><select id="langSel"></select></div>
-    <div class="stack" style="margin-top:14px"><button class="btn alt" id="shareSet" data-i18n="share"></button><button class="btn donate" id="donateSet" data-i18n="donate"></button><button class="btn" id="newBtn" data-i18n="newGame"></button><button class="btn ghost" id="menuBtn" data-i18n="menu"></button><button class="btn ghost" id="closeSet" data-i18n="close"></button></div>
+    <div class="stack" style="margin-top:14px"><button class="btn alt" id="shareSet" data-i18n="share"></button><button class="btn alt" id="shareStarsSet" data-i18n="shareStars"></button><button class="btn donate" id="donateSet" data-i18n="donate"></button><button class="btn" id="newBtn" data-i18n="newGame"></button><button class="btn ghost" id="menuBtn" data-i18n="menu"></button><button class="btn ghost" id="closeSet" data-i18n="close"></button></div>
   </div></div>
 
   <div class="modal show" id="mTitle">
     <div class="logo"><i></i><i></i><i></i><i></i></div>
     <div class="gtitle" data-i18n="title"></div>
     <div class="tagline" data-i18n="tagline"></div>
-    <div class="stack"><button class="btn" id="playEndless" data-i18n="playEndless"></button><button class="btn alt" id="playDaily" data-i18n="playDaily"></button></div>
+    <div class="stack"><button class="btn" id="playEndless" data-i18n="playEndless"></button><div class="row2"><button class="btn alt" id="playDaily" data-i18n="playDaily"></button><button class="btn alt" id="playLevels" data-i18n="levels"></button></div></div>
     <button class="btn donate" id="donateTitle" data-i18n="donate" style="margin-top:14px;width:100%;max-width:300px;font-size:16px;padding:13px 22px"></button>
     <div id="titleBest"></div>
   </div>
+
+  <div class="modal" id="mLevels"><div class="card wide">
+    <h2 data-i18n="levels"></h2><div class="sub" id="lvTotal"></div><div id="lvGrid"></div>
+    <button class="btn ghost" id="lvClose" data-i18n="close"></button>
+  </div></div>
+
+  <div class="modal" id="mLevel"><div class="card" id="lvCard">
+    <h2 id="lvTitle"></h2><div class="starrow" id="lvStars"></div><div class="big" id="lvScore" style="font-size:44px"></div><div class="sub" id="lvSub"></div>
+    <div class="stack"><button class="btn" id="lvNext"></button><button class="btn ad" id="lvRetry" data-i18n="retry"></button><button class="btn alt" id="lvShare" data-i18n="shareStars"></button><button class="btn ghost" id="lvMenu" data-i18n="levels"></button></div>
+  </div></div>
 
   <div class="modal" id="adwait"><div class="card"><div class="spin"></div><p id="adwaitTxt" style="margin:0"></p></div></div>
 </div>
@@ -131,8 +166,10 @@ const CFG = {
   GIGAPUB_SRC: 'https://ad.gigapub.tech/script?id=9499',
   TG_SDK: 'https://telegram.org/js/telegram-web-app.js',
   MAX_SWAPS: 2,
-  INTERSTITIAL_MIN_GAME_MS: 60000,    // skip the interstitial if the last game was shorter than this
-  INTERSTITIAL_GAP_MS: 120000,        // and never more than one per this window
+  INTERSTITIAL_EVERY: 2,              // one interstitial on every 2nd completed game (2, 4, 6...), never the first
+  INTERSTITIAL_GAP_MS: 90000,         // and never closer together than this
+  LEVEL_COUNT: 30,
+  STAR2: 1.6, STAR3: 2.3,              // star bands: 1 star at the target, 2 at x1.6, 3 at x2.3
   AD_TIMEOUT_MS: 90000
 };
 
@@ -143,6 +180,10 @@ const CFG = {
 const I18N = {
   en: {
     name: 'English',
+    levels: 'Levels', levelN: 'Level {n}', target: 'Target', targetN: 'Target {n}', retry: 'Retry', nextLevel: 'Next level', shareStars: 'Share stars',
+    levelComplete: 'Level {n} complete!', levelFailed: 'Level {n} failed', levelTry: 'Reach {n} points to clear it', levelBest: 'Best: {s} of 3 stars', totalStars: '{n} stars collected',
+    star1: '1 star', starN: '{n} stars', targetReached: 'Target reached!', lvToast: 'Target {n}. Reach {m} for 3 stars.', allDone: 'All levels cleared!',
+    shareLevel: 'I got {stars} on level {n} of {title}', shareTotal: 'I have collected {n} stars in {title}',
     title: 'Prism Pop', tagline: 'Fit the gems. Clear the lines.', playEndless: 'Play', playDaily: 'Daily board', donate: 'Support the game', menu: 'Main menu', bestTitle: 'Best {n}',
     endless: 'Endless', daily: 'Daily board',
     score: 'Score', best: 'Best',
@@ -259,7 +300,7 @@ function pickPiece(rng, d) {
 const N = 8;
 const G = {
   mode: 'endless', grid: null, born: null, pieces: [null, null, null], score: 0, combo: 0, sinceClear: 0,
-  setIdx: 0, startT: 0, over: false, contUsed: false, swaps: 0, busy: false, placed: 0, dailyDate: '', lastDur: 0, gameCount: 0, lastInter: 0
+  setIdx: 0, startT: 0, over: false, contUsed: false, swaps: 0, busy: false, placed: 0, dailyDate: '', gameCount: 0, level: 1, target: 0, reached: false, counted: false, interDue: false
 };
 function emptyGrid() { return Array.from({ length: N }, () => new Array(N).fill(-1)); }
 function canPlace(grid, shape, r, c) {
@@ -286,7 +327,8 @@ function solvable(grid, list) {
   }
   return false;
 }
-function difficulty() { return G.mode === 'daily' ? clamp(G.setIdx / 28, 0, 1) : clamp(G.score / 4500, 0, 1); }
+function levelTarget(n) { return Math.round((100 + 30 * n + 0.3 * n * n) / 10) * 10; }
+function difficulty() { return G.mode === 'daily' ? clamp(G.setIdx / 28, 0, 1) : G.mode === 'level' ? clamp((G.level - 1) / 40, 0, 0.5) : clamp(G.score / 4500, 0, 1); }
 function makeSet(forceFit) {
   const d = difficulty();
   if (G.mode === 'daily' && !forceFit) {                        // deterministic: depends only on date + set number
@@ -296,7 +338,7 @@ function makeSet(forceFit) {
   const rng = Math.random; let best = null; solveBudget = 40000;
   for (let k = 0; k < 40; k++) {
     const set = [pickPiece(rng, d), pickPiece(rng, d), pickPiece(rng, d)]; best = best || set;
-    const need = forceFit || G.score < 1800 || rng() < 0.35;      // early game: always a full solution; later: sometimes only one piece must fit
+    const need = forceFit || (G.mode === 'level' ? rng() < 1 - 0.4 * d : (G.score < 1800 || rng() < 0.35));      // early game: always a full solution; later: sometimes only one piece must fit
     if (need ? solvable(G.grid, set.map(p => p.shape)) : set.some(p => fitsAnywhere(G.grid, p.shape))) return set;
   }
   return best;
@@ -450,9 +492,11 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 function bestKey() { return G.mode === 'daily' ? 'pp_best_daily_' + G.dailyDate : 'pp_best_endless'; }
 function getBest() { return parseInt(load(bestKey(), '0'), 10) || 0; }
 function updateHud() {
-  $('best').textContent = Math.max(getBest(), G.score).toLocaleString('en-US');
+  if (G.mode === 'level') { $('bestLbl').textContent = t('target'); $('best').textContent = G.target.toLocaleString('en-US'); }
+  else { $('bestLbl').textContent = t('best'); $('best').textContent = Math.max(getBest(), G.score).toLocaleString('en-US'); }
+  $('mLevelBtn').classList.toggle('on', G.mode === 'level');
   $('mEndless').classList.toggle('on', G.mode === 'endless'); $('mDaily').classList.toggle('on', G.mode === 'daily');
-  $('tag').textContent = G.mode === 'daily' ? t('dailyTag', { date: prettyDate(G.dailyDate) }) : '';
+  $('tag').textContent = G.mode === 'daily' ? t('dailyTag', { date: prettyDate(G.dailyDate) }) : G.mode === 'level' ? t('levelN', { n: G.level }) + '  ' + ['\u2605', '\u2605', '\u2605'].map((c, i) => i < starsFor(G.score, G.target) ? c : '\u2606').join('') : '';
   const left = CFG.MAX_SWAPS - G.swaps; $('swapBtn').textContent = left > 0 ? t('swapAd', { n: '(' + left + ')' }).replace('((', '(').replace('))', ')') : t('swapNone'); $('swapBtn').disabled = left <= 0;
   $('soundBtn').innerHTML = Sound.on ? '&#128266;' : '&#128263;'; $('sndToggle').textContent = Sound.on ? t('on') : t('off');
   updateCombo();
@@ -463,11 +507,63 @@ function updateCombo() {
   else el.classList.remove('on');
 }
 function comboPop() { const el = $('combo'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
-function newGame(mode) {
+/* ---------------- levels and stars ---------------- */
+function getStars() { try { const a = JSON.parse(load('pp_stars', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function starsFor(score, target) { return score >= target * CFG.STAR3 ? 3 : score >= target * CFG.STAR2 ? 2 : score >= target ? 1 : 0; }
+function unlocked(n) { return n === 1 || (getStars()[n - 2] || 0) >= 1; }
+function totalStars() { return getStars().reduce((a, b) => a + (b || 0), 0); }
+function starSVG(on) { return '<svg viewBox="0 0 24 24"><path d="M12 2.2l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6L12 17.2 6.1 20.4l1.2-6.6L2.4 9.2l6.7-.9z" fill="' + (on ? '#ffc93c' : 'rgba(255,255,255,.16)') + '" stroke="' + (on ? '#b87400' : 'rgba(255,255,255,.25)') + '" stroke-width="1.2" stroke-linejoin="round"/>' + (on ? '<path d="M12 4.6l1.9 4 .1.2-3.4-.2z" fill="rgba(255,255,255,.7)"/>' : '') + '</svg>'; }
+function starsText(n) { return n === 1 ? t('star1') : t('starN', { n }); }
+function buildLevels() {
+  const st = getStars(); let h = ''; const next = (() => { let i = 1; while (i <= CFG.LEVEL_COUNT && (st[i - 1] || 0) >= 1) i++; return i; })();
+  for (let n = 1; n <= CFG.LEVEL_COUNT; n++) {
+    const ok = unlocked(n), e = st[n - 1] || 0;
+    h += '<button class="lv' + (ok ? '' : ' lock') + (n === next ? ' cur' : '') + '" data-n="' + n + '">' + n + (ok ? '<span class="ss">' + [1, 2, 3].map(i => starSVG(i <= e)).join('') + '</span>' : '<span class="lk"><svg viewBox="0 0 24 24" style="width:13px;height:13px"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="#8d83bd"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8d83bd" stroke-width="2.4" stroke-linecap="round"/></svg></span>') + '</button>';
+  }
+  $('lvGrid').innerHTML = h; $('lvTotal').innerHTML = starSVG(true).replace('<svg', '<svg style="width:16px;height:16px"') + '<span>' + t('totalStars', { n: totalStars() }) + '</span>';
+  $('lvGrid').querySelectorAll('.lv').forEach(b => b.onclick = () => { const n = +b.dataset.n; if (!unlocked(n)) { Sound.bad(); haptic('bad'); return; } Sound.click(); startLevel(n); });
+}
+function openLevels() { buildLevels(); ['mTitle', 'mLevel', 'mSet', 'mOver', 'mNoMoves'].forEach(id => $(id).classList.remove('show')); $('mLevels').classList.add('show'); }
+async function startLevel(n) { $('mLevels').classList.remove('show'); $('mLevel').classList.remove('show'); $('mTitle').classList.remove('show'); await maybeInterstitial(); newGame('level', n); toast(t('lvToast', { n: levelTarget(n).toLocaleString('en-US'), m: Math.ceil(levelTarget(n) * CFG.STAR3).toLocaleString('en-US') })); }
+function levelEnd() {
+  G.over = true; G.busy = true; $('mNoMoves').classList.remove('show');
+  const n = G.level, e = starsFor(G.score, G.target), st = getStars(), prev = st[n - 1] || 0;
+  if (e > prev) { st[n - 1] = e; for (let i = 0; i < n - 1; i++) st[i] = st[i] || 0; store('pp_stars', JSON.stringify(st)); }
+  G.lastStars = e;
+  $('lvTitle').textContent = e > 0 ? t('levelComplete', { n }) : t('levelFailed', { n });
+  $('lvScore').textContent = G.score.toLocaleString('en-US');
+  $('lvSub').textContent = e > 0 ? t('levelBest', { s: Math.max(e, prev) }) : t('levelTry', { n: G.target.toLocaleString('en-US') });
+  const hasNext = e > 0 && n < CFG.LEVEL_COUNT; $('lvNext').style.display = hasNext ? '' : 'none'; $('lvNext').textContent = t('nextLevel');
+  $('lvShare').style.display = e > 0 ? '' : 'none';
+  $('lvCard').classList.remove('glow');
+  $('lvStars').innerHTML = [0, 1, 2].map(() => '<div class="st"><span class="off">' + starSVG(false) + '</span><span class="on">' + starSVG(true) + '</span></div>').join('');
+  $('mLevel').classList.add('show');
+  const els = $('lvStars').children;
+  if (e === 0) { Sound.over(); haptic('bad'); }
+  for (let i = 0; i < e; i++) setTimeout(() => {
+    if (!$('mLevel').classList.contains('show')) return; els[i].classList.add('pop');
+    Sound.tone(523 * Math.pow(2, i * 4 / 12), .35, 'triangle', .2); Sound.tone(1046 * Math.pow(2, i * 4 / 12), .25, 'sine', .08, null, .05); haptic(i === 2 ? 'heavy' : 'light');
+    if (i === e - 1) { if (e === 3) { Sound.perfect(); $('lvCard').classList.add('glow'); haptic('ok'); } else Sound.win(); }
+  }, 500 + i * 550);
+  updateHud();
+}
+function shareText(kind) {
+  if (kind === 'stars') return t('shareTotal', { n: totalStars(), title: t('title') });
+  if (kind === 'level') return t('shareLevel', { stars: starsText(G.lastStars), n: G.level, title: t('title') });
+  return G.mode === 'daily' ? t('shareDaily', { score: G.score, date: prettyDate(G.dailyDate), title: t('title') }) : t('shareEndless', { score: G.score, title: t('title') });
+}
+function countGame() {
+  if (G.counted) return; G.counted = true;
+  const n = (parseInt(load('pp_games', '0'), 10) || 0) + 1; store('pp_games', n);
+  G.interDue = n % CFG.INTERSTITIAL_EVERY === 0;      // games 2, 4, 6... ; game 1 never
+}
+function newGame(mode, level) {
+  if (mode === 'level') G.level = level || G.level || 1;
+  G.target = levelTarget(G.level); G.reached = false; G.counted = false; G.lastStars = 0;
   G.mode = mode || G.mode; G.dailyDate = todayStr(); G.grid = emptyGrid(); G.born = Array.from({ length: N }, () => new Array(N).fill(0));
   G.score = 0; dispScore = 0; $('score').textContent = '0'; G.combo = 0; G.sinceClear = 0; G.setIdx = 0; G.over = false; G.contUsed = false; G.swaps = 0; G.busy = false; G.placed = 0; G.startT = performance.now(); G.startWall = Date.now();
-  FX.clearing.length = 0; FX.parts.length = 0; FX.pops.length = 0; drag = null; store('pp_mode', G.mode);
-  ['mNoMoves', 'mOver', 'mSet'].forEach(id => $(id).classList.remove('show'));
+  FX.clearing.length = 0; FX.parts.length = 0; FX.pops.length = 0; drag = null; store('pp_mode', G.mode === 'level' ? 'endless' : G.mode);
+  ['mNoMoves', 'mOver', 'mSet', 'mLevel', 'mLevels'].forEach(id => $(id).classList.remove('show'));
   dealSet(); updateHud();
 }
 function place(i, r, c) {
@@ -495,6 +591,10 @@ function place(i, r, c) {
   }
   G.pieces[i] = null; if (G.pieces.every(x => !x)) dealSet();
   if (G.score > getBest()) store(bestKey(), G.score);
+  if (G.mode === 'level' && !G.over) {
+    if (!G.reached && G.score >= G.target) { G.reached = true; popup(t('targetReached'), L.bx + L.size / 2, L.by + L.size * .2, '#8fe3d4', 28); Sound.win(); }
+    if (G.score >= G.target * CFG.STAR3) { G.over = true; G.busy = true; setTimeout(finish, 800); }
+  }
   updateHud(); checkEnd(); return true;
 }
 function checkEnd() {
@@ -506,7 +606,7 @@ function checkEnd() {
   }, 650);
 }
 function finish() {
-  G.over = true; G.busy = true; $('mNoMoves').classList.remove('show'); G.lastDur = Date.now() - G.startWall; G.gameCount++;
+  G.over = true; G.busy = true; $('mNoMoves').classList.remove('show'); G.gameCount++; countGame(); if (G.mode === 'level') { levelEnd(); return; }
   const prev = parseInt(load(bestKey(), '0'), 10) || 0, isBest = G.score >= prev && G.score > 0 && G.score > (G.prevBest || 0);
   if (G.score > prev) store(bestKey(), G.score);
   $('finalScore').textContent = G.score.toLocaleString('en-US'); $('finalSub').textContent = isBest ? t('newBest') : t('bestIs', { n: getBest().toLocaleString('en-US') });
@@ -555,11 +655,13 @@ async function showRewarded() {
   } catch (e) { granted = false; if (!timedOut) toast(e && e.reason === 'closed_early' ? t('adClosed') : t('adFailed')); }
   clearTimeout(to); $('adwait').classList.remove('show'); adBusy = false; return granted && !timedOut;
 }
+/* Interstitial rule: never on the first game; one on every 2nd completed game; at least 90 s apart.
+   Shown at the moment the player taps Play again / Next / Retry / a level, so it never interrupts a game or the results screen. */
 async function maybeInterstitial() {
-  const now = Date.now();
-  if (G.lastDur < CFG.INTERSTITIAL_MIN_GAME_MS) return;                 // short game: no ad
-  if (now - G.lastInter < CFG.INTERSTITIAL_GAP_MS) return;              // at most one per window
-  if (adBusy) return; adBusy = true; G.lastInter = now;
+  if (!G.interDue) return; G.interDue = false;
+  const now = Date.now(), last = parseInt(load('pp_last_inter', '0'), 10) || 0;
+  if (now - last < CFG.INTERSTITIAL_GAP_MS) return;                      // 90 s floor (persisted)
+  if (adBusy) return; adBusy = true; store('pp_last_inter', now);        // stamp first so a reload cannot repeat it
   try { await Promise.race([cleanShow(CFG.CLEANADS_INTERSTITIAL, holderI), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 45000))]); } catch (e) {}
   adBusy = false;
 }
@@ -567,8 +669,8 @@ async function maybeInterstitial() {
 /* ================================================================
    SHARE
    ================================================================ */
-function share() {
-  const text = G.mode === 'daily' ? t('shareDaily', { score: G.score, date: prettyDate(G.dailyDate), title: t('title') }) : t('shareEndless', { score: G.score, title: t('title') });
+function share(kind) {
+  const text = shareText(kind);
   const url = 'https://t.me/share/url?url=' + encodeURIComponent(CFG.BOT_LINK) + '&text=' + encodeURIComponent(text);
   try { if (tg() && tg().openTelegramLink) { tg().openTelegramLink(url); return; } } catch (e) {}
   window.open(url, '_blank');
@@ -592,7 +694,7 @@ function endDrag(e, cancel) {
 cv.addEventListener('pointerup', e => endDrag(e, false));
 cv.addEventListener('pointercancel', e => endDrag(e, true));
 document.addEventListener('contextmenu', e => e.preventDefault());
-document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.target.closest && e.target.closest('#lvGrid')) return; e.preventDefault(); }, { passive: false });
 
 /* UI wiring */
 function openModal(id) { $(id).classList.add('show'); }
@@ -606,13 +708,21 @@ $('newBtn').onclick = () => { $('mSet').classList.remove('show'); newGame(G.mode
 $('endBtn').onclick = () => { Sound.click(); finish(); };
 $('contBtn').onclick = async () => { Sound.init(); if (await showRewarded()) doContinue(); };
 $('swapBtn').onclick = async () => { Sound.init(); if (G.busy || G.over || G.swaps >= CFG.MAX_SWAPS) return; if (await showRewarded()) doSwap(); };
-$('againBtn').onclick = async () => { Sound.click(); $('mOver').classList.remove('show'); await maybeInterstitial(); newGame(G.mode); };
+$('againBtn').onclick = async () => { Sound.click(); $('mOver').classList.remove('show'); await maybeInterstitial(); newGame(G.mode === 'level' ? 'endless' : G.mode); };
 $('shareBtn').onclick = () => { Sound.click(); share(); };
 $('shareSet').onclick = () => { Sound.click(); share(); };
+$('shareStarsSet').onclick = () => { Sound.click(); share('stars'); };
+$('lvShare').onclick = () => { Sound.click(); share('level'); };
+$('lvNext').onclick = () => { Sound.click(); startLevel(Math.min(G.level + 1, CFG.LEVEL_COUNT)); };
+$('lvRetry').onclick = () => { Sound.click(); startLevel(G.level); };
+$('lvMenu').onclick = () => { Sound.click(); openLevels(); };
+$('lvClose').onclick = () => { Sound.click(); $('mLevels').classList.remove('show'); if (!G.grid || G.over) showTitle(); };
+$('mLevelBtn').onclick = () => { Sound.init(); Sound.click(); openLevels(); };
+$('playLevels').onclick = () => { Sound.init(); Sound.click(); openLevels(); };
 function donate() { Sound.click(); const u = CFG.DONATE_URL; try { if (tg() && tg().openLink) { tg().openLink(u); return; } } catch (e) {} window.open(u, '_blank'); }
 $('donateTitle').onclick = donate; $('donateSet').onclick = donate;
 $('langSel').onchange = e => { lang = e.target.value; store('pp_lang', lang); applyLang(); };
-function showTitle() { $('titleBest').textContent = t('bestTitle', { n: (parseInt(load('pp_best_endless', '0'), 10) || 0).toLocaleString('en-US') }); ['mNoMoves', 'mOver', 'mSet'].forEach(id => $(id).classList.remove('show')); $('mTitle').classList.add('show'); }
+function showTitle() { $('titleBest').textContent = t('bestTitle', { n: (parseInt(load('pp_best_endless', '0'), 10) || 0).toLocaleString('en-US') }); ['mNoMoves', 'mOver', 'mSet', 'mLevel', 'mLevels'].forEach(id => $(id).classList.remove('show')); $('mTitle').classList.add('show'); }
 $('playEndless').onclick = () => { Sound.init(); Sound.click(); $('mTitle').classList.remove('show'); newGame('endless'); };
 $('playDaily').onclick = () => { Sound.init(); Sound.click(); $('mTitle').classList.remove('show'); newGame('daily'); };
 $('menuBtn').onclick = () => { Sound.click(); showTitle(); };
@@ -633,7 +743,7 @@ function boot() {
   layout(); window.addEventListener('resize', () => { layout(); }); window.addEventListener('orientationchange', () => setTimeout(layout, 200));
   const m = load('pp_mode', 'endless'); newGame(m === 'daily' ? 'daily' : 'endless'); layout(); showTitle();
   requestAnimationFrame(frame);
-  if (location.hash.indexOf('debug') >= 0) window.__pp = { G, FX, L, place, newGame, showTitle, finish, doContinue, doSwap, SHAPES, canPlace, fitsAnywhere, showRewarded, maybeInterstitial, CFG, I18N, t, makeSet, setSig: () => G.pieces.map(p => p && (p.color + ':' + JSON.stringify(p.shape.cells))).join('|'), setLang: l => { lang = l; applyLang(); } };
+  if (location.hash.indexOf('debug') >= 0) window.__pp = { G, FX, L, place, newGame, showTitle, finish, levelTarget, starsFor, getStars, openLevels, startLevel, levelEnd, countGame, unlocked, totalStars, shareText, share, doContinue, doSwap, SHAPES, canPlace, fitsAnywhere, showRewarded, maybeInterstitial, CFG, I18N, t, makeSet, setSig: () => G.pieces.map(p => p && (p.color + ':' + JSON.stringify(p.shape.cells))).join('|'), setLang: l => { lang = l; applyLang(); } };
 }
 // Telegram SDK: load without blocking; the game does not depend on it.
 (function () { if (window.Telegram && Telegram.WebApp) return boot(); let done = false; const go = () => { if (!done) { done = true; boot(); } };
