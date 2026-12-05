@@ -136,6 +136,7 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
     <div class="tagline" data-i18n="tagline"></div>
     <div class="stack"><button class="btn" id="playEndless" data-i18n="playEndless"></button><div class="row2"><button class="btn alt" id="playDaily" data-i18n="playDaily"></button><button class="btn alt" id="playLevels" data-i18n="levels"></button></div></div>
     <button class="btn donate" id="donateTitle" data-i18n="donate" style="margin-top:14px;width:100%;max-width:300px;font-size:16px;padding:13px 22px"></button>
+    <button class="btn alt" id="otherGame" data-i18n="otherGame" style="margin-top:12px;width:100%;max-width:300px;font-size:16px;padding:13px 22px"></button>
     <div id="titleBest"></div>
   </div>
 
@@ -162,6 +163,7 @@ const CFG = {
   CLEANADS_SRC: 'https://api.cleanads.ai/sdk/v1.js',
   CLEANADS_REWARDED: 'pl_QXFhvZZdq6Sq',
   CLEANADS_INTERSTITIAL: 'pl_qnoWiMtmf3pG',
+  OTHER_GAME_URL: 'https://t.me/FlagWarsGameBot/play',
   DONATE_URL: 'https://app.tonkeeper.com/transfer/UQC3CMfrPiJYSJ0b5MLh3kwFFuMie2OxzDc0w0IGh77nSUhP',
   GIGAPUB_SRC: 'https://ad.gigapub.tech/script?id=9499',
   TG_SDK: 'https://telegram.org/js/telegram-web-app.js',
@@ -184,7 +186,7 @@ const I18N = {
     levelComplete: 'Level {n} complete!', levelFailed: 'Level {n} failed', levelTry: 'Reach {n} points to clear it', levelBest: 'Best: {s} of 3 stars', totalStars: '{n} stars collected',
     star1: '1 star', starN: '{n} stars', targetReached: 'Target reached!', lvToast: 'Target {n}. Reach {m} for 3 stars.', allDone: 'All levels cleared!',
     shareLevel: 'I got {stars} on level {n} of {title}', shareTotal: 'I have collected {n} stars in {title}',
-    title: 'Prism Pop', tagline: 'Fit the gems. Clear the lines.', playEndless: 'Play', playDaily: 'Daily board', donate: 'Support the game', menu: 'Main menu', bestTitle: 'Best {n}',
+    title: 'Prism Pop', tagline: 'Fit the gems. Clear the lines.', playEndless: 'Play', playDaily: 'Daily board', donate: 'Support the game', otherGame: 'Play Flag Wars', menu: 'Main menu', bestTitle: 'Best {n}',
     endless: 'Endless', daily: 'Daily board',
     score: 'Score', best: 'Best',
     dailyTag: 'Daily board {date}',
@@ -720,6 +722,8 @@ $('lvClose').onclick = () => { Sound.click(); $('mLevels').classList.remove('sho
 $('mLevelBtn').onclick = () => { Sound.init(); Sound.click(); openLevels(); };
 $('playLevels').onclick = () => { Sound.init(); Sound.click(); openLevels(); };
 function donate() { Sound.click(); const u = CFG.DONATE_URL; try { if (tg() && tg().openLink) { tg().openLink(u); return; } } catch (e) {} window.open(u, '_blank'); }
+function otherGame() { Sound.click(); const u = CFG.OTHER_GAME_URL; try { if (tg() && tg().openTelegramLink) { tg().openTelegramLink(u); return; } } catch (e) {} window.open(u, '_blank'); }
+$('otherGame').onclick = otherGame;
 $('donateTitle').onclick = donate; $('donateSet').onclick = donate;
 $('langSel').onchange = e => { lang = e.target.value; store('pp_lang', lang); applyLang(); };
 function showTitle() { $('titleBest').textContent = t('bestTitle', { n: (parseInt(load('pp_best_endless', '0'), 10) || 0).toLocaleString('en-US') }); ['mNoMoves', 'mOver', 'mSet', 'mLevel', 'mLevels'].forEach(id => $(id).classList.remove('show')); $('mTitle').classList.add('show'); }
