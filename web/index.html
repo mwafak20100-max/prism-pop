@@ -563,7 +563,7 @@ function newGame(mode, level) {
 }
 function place(i, r, c) {
   const p = G.pieces[i]; if (!p || !canPlace(G.grid, p.shape, r, c)) return false;
-  const now = performance.now(); G.placed++; if (G.placed === 1) __cnt("prism-pop-plays");
+  const now = performance.now(); G.placed++;
   for (const [y, x] of p.shape.cells) { G.grid[r + y][c + x] = p.color; G.born[r + y][c + x] = now; }
   G.score += p.shape.n; Sound.drop(); haptic('light');
   const cxp = L.bx + (c + p.shape.w / 2) * L.cell, cyp = L.by + (r + p.shape.h / 2) * L.cell;
@@ -698,7 +698,7 @@ async function maybeInterstitial() {
    ================================================================ */
 function ptr(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 cv.addEventListener('pointerdown', e => {
-  Sound.init(); if (G.busy || adBusy || drag) return; const [x, y] = ptr(e);
+  Sound.init(); if (G.busy || drag) return; const [x, y] = ptr(e);
   if (y < L.ty - 14 || y > L.ty + L.th + 20) return; const i = clamp(Math.floor(x / L.slotW), 0, 2); const p = G.pieces[i]; if (!p) return;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
   drag = { i, px: x, py: y, k: 0, lift: 0, targetLift: L.cell * 1.9 + 14, id: e.pointerId }; Sound.pick(); haptic('light'); e.preventDefault();
