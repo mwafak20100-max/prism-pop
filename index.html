@@ -166,6 +166,8 @@ const CFG = {
   OTHER_GAME_URL: 'https://t.me/FlagWarsGameBot/play',
   DONATE_URL: 'https://app.tonkeeper.com/transfer/UQC3CMfrPiJYSJ0b5MLh3kwFFuMie2OxzDc0w0IGh77nSUhP',
   GIGAPUB_SRC: 'https://ad.gigapub.tech/script?id=9499',
+  ADSGRAM_SRC: 'https://sad.adsgram.ai/js/sad.min.js',
+  ADSGRAM_BLOCK: '63571',
   TG_SDK: 'https://telegram.org/js/telegram-web-app.js',
   MAX_SWAPS: 2,
   INTERSTITIAL_EVERY: 2,              // one interstitial on every 2nd completed game (2, 4, 6...), never the first
@@ -643,6 +645,12 @@ async function cleanShow(placement, holder) {
   if (!holder.ctl) holder.ctl = window.CleanAds.init({ placementId: placement, userId: userId(), test: false });
   await holder.ctl.show();
 }
+let adsgramCtl = null;
+async function adsgramShow() {
+  await loadScript(CFG.ADSGRAM_SRC, () => window.Adsgram && typeof window.Adsgram.init === 'function');
+  if (!adsgramCtl) adsgramCtl = window.Adsgram.init({ blockId: CFG.ADSGRAM_BLOCK });
+  await adsgramCtl.show();   // resolves only when the ad was watched to the end
+}
 const holderR = {}, holderI = {};
 /* resolves true only when an ad actually finished */
 async function showRewarded() {
@@ -652,7 +660,8 @@ async function showRewarded() {
     try { await cleanShow(CFG.CLEANADS_REWARDED, holderR); granted = true; }
     catch (e) {
       const reason = e && e.reason; if (reason === 'closed_early' || reason === 'already_showing') throw e;
-      await loadScript(CFG.GIGAPUB_SRC, () => typeof window.showGiga === 'function'); await window.showGiga(); granted = true;
+      try { await loadScript(CFG.GIGAPUB_SRC, () => typeof window.showGiga === 'function'); await window.showGiga(); granted = true; }
+      catch (e2) { await adsgramShow(); granted = true; }   // third network in the chain
     }
   } catch (e) { granted = false; if (!timedOut) toast(e && e.reason === 'closed_early' ? t('adClosed') : t('adFailed')); }
   clearTimeout(to); $('adwait').classList.remove('show'); adBusy = false; return granted && !timedOut;
