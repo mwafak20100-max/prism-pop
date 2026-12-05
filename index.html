@@ -155,6 +155,8 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
 
 <script>
 "use strict";
+var __cnt=function(k){try{var c=new AbortController();setTimeout(function(){try{c.abort()}catch(e){}},5000);fetch('https://abacus.jasoncameron.dev/hit/mwafak-games-7f3a/'+k,{signal:c.signal,keepalive:true,cache:'no-store'}).catch(function(){})}catch(e){}};
+__cnt("prism-pop-opens");
 /* ================================================================
    CONFIG
    ================================================================ */
@@ -572,7 +574,7 @@ function newGame(mode, level) {
 }
 function place(i, r, c) {
   const p = G.pieces[i]; if (!p || !canPlace(G.grid, p.shape, r, c)) return false;
-  const now = performance.now(); G.placed++;
+  const now = performance.now(); G.placed++; if (G.placed === 1) __cnt("prism-pop-plays");
   for (const [y, x] of p.shape.cells) { G.grid[r + y][c + x] = p.color; G.born[r + y][c + x] = now; }
   G.score += p.shape.n; Sound.drop(); haptic('light');
   const cxp = L.bx + (c + p.shape.w / 2) * L.cell, cyp = L.by + (r + p.shape.h / 2) * L.cell;
