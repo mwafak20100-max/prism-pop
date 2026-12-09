@@ -96,6 +96,8 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
 #toast.show{opacity:1}
 #chal{display:none;margin:8px auto 0;max-width:96%;font:800 12.5px system-ui;color:#2a1500;background:linear-gradient(180deg,#ffd166,#ffb02e);border-radius:999px;padding:6px 12px;box-shadow:0 4px 14px rgba(255,176,46,.35);text-align:center}
 #chal.on{display:block}
+#titleChal{display:none;margin:-16px 0 20px;max-width:300px;font:800 13.5px system-ui;color:#2a1500;background:linear-gradient(180deg,#ffd166,#ffb02e);border-radius:999px;padding:8px 14px;text-align:center;box-shadow:0 4px 14px rgba(255,176,46,.35)}
+#titleChal.on{display:block}
 #chal.done{background:linear-gradient(180deg,#7ef0c0,#35c98c);color:#04231a}
 </style>
 </head>
@@ -138,6 +140,7 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
     <div class="logo"><i></i><i></i><i></i><i></i></div>
     <div class="gtitle" data-i18n="title"></div>
     <div class="tagline" data-i18n="tagline"></div>
+    <div id="titleChal"></div>
     <div class="stack"><button class="btn" id="playEndless" data-i18n="playEndless"></button><div class="row2"><button class="btn alt" id="playDaily" data-i18n="playDaily"></button><button class="btn alt" id="playLevels" data-i18n="levels"></button></div></div>
     <button class="btn donate" id="donateTitle" data-i18n="donate" style="margin-top:14px;width:100%;max-width:300px;font-size:16px;padding:13px 22px"></button>
     <button class="btn alt" id="otherGame" data-i18n="otherGame" style="margin-top:12px;width:100%;max-width:300px;font-size:16px;padding:13px 22px"></button>
@@ -296,11 +299,15 @@ function countShare() {
 let CHAL = null;                                          /* the target carried by the link that opened the game */
 function chalName() { return CHAL && CHAL.name ? CHAL.name.charAt(0).toUpperCase() + CHAL.name.slice(1) : ''; }
 function chalPaint() {
-  const el = $('chal'); if (!el) return;
-  if (!CHAL || CHAL.stale || CHAL.self || !CHAL.score || (typeof G !== 'undefined' && G && G.mode !== CHAL.mode)) { el.className = ''; el.textContent = ''; return; }
+  const el = $('chal'), tl = $('titleChal');
+  const live = !!(CHAL && !CHAL.stale && !CHAL.self && CHAL.score);
+  const n = live ? CHAL.score.toLocaleString('en-US') : '', nm = chalName();
+  const line = !live ? '' : (CHAL.beaten ? t('chalDone', { score: n }) : (nm ? t('chalNamed', { name: nm, score: n }) : t('chalFriend', { score: n })));
+  if (tl) { tl.className = live ? 'on' : ''; tl.textContent = line; }        /* the title screen, where a link lands */
+  if (!el) return;
+  if (!live || (typeof G !== 'undefined' && G && G.mode !== CHAL.mode)) { el.className = ''; el.textContent = ''; return; }
   el.className = 'on' + (CHAL.beaten ? ' done' : '');
-  const n = CHAL.score.toLocaleString('en-US'), nm = chalName();
-  el.textContent = CHAL.beaten ? t('chalDone', { score: n }) : (nm ? t('chalNamed', { name: nm, score: n }) : t('chalFriend', { score: n }));
+  el.textContent = line;
 }
 function chalCheck() {
   if (!CHAL || CHAL.beaten || CHAL.stale || CHAL.self || !CHAL.score) return;
