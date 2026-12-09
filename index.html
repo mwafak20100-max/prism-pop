@@ -94,6 +94,9 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
 #mSet .btn{padding-top:10px;padding-bottom:10px}
 #toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(0,0,0,.8);padding:10px 16px;border-radius:12px;font:700 13px system-ui;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1}
+#chal{display:none;margin:8px auto 0;max-width:96%;font:800 12.5px system-ui;color:#2a1500;background:linear-gradient(180deg,#ffd166,#ffb02e);border-radius:999px;padding:6px 12px;box-shadow:0 4px 14px rgba(255,176,46,.35);text-align:center}
+#chal.on{display:block}
+#chal.done{background:linear-gradient(180deg,#7ef0c0,#35c98c);color:#04231a}
 </style>
 </head>
 <body>
@@ -108,6 +111,7 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
       <div id="scoreBox"><div class="lbl" data-i18n="score"></div><div id="score">0</div></div>
       <div id="bestBox"><div class="lbl" id="bestLbl"></div><div id="best">0</div><div id="tag"></div></div>
     </div>
+    <div id="chal"></div>
   </div>
   <div id="combo"><span class="pill"><span id="comboTxt"></span><span class="pips" id="pips"></span></span></div>
   <div id="actions"><button class="btn alt" id="swapBtn"></button></div>
@@ -206,7 +210,10 @@ const I18N = {
     settings: 'Settings', sound: 'Sound', language: 'Language', newGame: 'New game', close: 'Close',
     on: 'On', off: 'Off',
     loadingAd: 'Loading ad...', adFailed: 'No ad available right now. Try again later.', adClosed: 'Ad closed early. No reward.',
-    perfect: 'PERFECT!', double: 'Double!', triple: 'Triple!', quad: 'Quad!', mega: 'MEGA!', good: 'Nice!'
+    perfect: 'PERFECT!', double: 'Double!', triple: 'Triple!', quad: 'Quad!', mega: 'MEGA!', good: 'Nice!',
+    chalFriend: 'A friend scored {score} here. Beat it!', chalNamed: '{name} scored {score} here. Beat it!',
+    chalDone: 'You beat {score}!', chalStale: 'A friend scored {score} on an earlier daily board',
+    sendBack: 'Send it back', chalBeatShare: 'I scored {score} in {title} and beat my friend. Think you can beat me?'
   }
   /* example for later:
   , es: { name:'Espanol', title:'Prism Pop', ... }  */
@@ -254,8 +261,61 @@ function startParam() {
   return '';
 }
 function myShareCode() { const id = userId(); return id === 'anon' ? '' : 'u' + id; }
-function shareLink() { const c = myShareCode(); return CFG.BOT_LINK + (c ? '?startapp=' + c : ''); }
-function countShare() { const m = /^u(\d{1,15})$/.exec(startParam()); if (m) __cnt('share_u' + m[1]); }
+function myName() { try { const u = tg() && tg().initDataUnsafe && tg().initDataUnsafe.user; return (u && u.first_name ? String(u.first_name) : '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 9); } catch (e) { return ''; } }
+function dailyCode() { return todayStr().replace(/-/g, '').slice(2); }
+/* The link carries who sent it and what they scored, so the friend who opens it has a target to beat:
+   u<id>[-<e|d><score base36>[-<yymmdd>[-<name>]]]. A plain u<id> stays a valid invite. */
+function shareLink(score) {
+  const c = myShareCode(); if (!c) return CFG.BOT_LINK;
+  let p = c;
+  if (score > 0 && (G.mode === 'endless' || G.mode === 'daily')) {
+    p += '-' + (G.mode === 'daily' ? 'd' : 'e') + Math.round(score).toString(36);
+    if (G.mode === 'daily') p += '-' + dailyCode();
+    const nm = myName(); if (nm) p += '-' + nm;
+  }
+  return CFG.BOT_LINK + '?startapp=' + p;
+}
+function parseChallenge() {
+  const p = startParam(); if (!p) return null;
+  const parts = String(p).split('-');
+  if (!/^u\d{1,15}$/.test(parts[0])) return null;
+  const out = { sharer: parts[0], mode: '', score: 0, date: '', name: '', stale: false, self: false };
+  const m = /^([ed])([0-9a-z]{1,7})$/.exec(parts[1] || '');
+  if (!m) return out;
+  out.mode = m[1] === 'd' ? 'daily' : 'endless';
+  out.score = parseInt(m[2], 36) || 0;
+  for (let i = 2; i < parts.length; i++) { if (/^\d{6}$/.test(parts[i])) out.date = parts[i]; else if (/^[a-z0-9]{1,9}$/.test(parts[i])) out.name = parts[i]; }
+  if (out.mode === 'daily' && out.date && out.date !== dailyCode()) out.stale = true;
+  if (out.sharer === myShareCode()) out.self = true;      /* your own link: no target */
+  return out;
+}
+function countShare() {
+  const m = /^u(\d{1,15})(?:-|$)/.exec(startParam()); if (m) __cnt('share_u' + m[1]);
+  const c = parseChallenge(); if (c && c.score > 0 && !c.self && !c.stale) __cnt('prism-pop-chal');
+}
+let CHAL = null;                                          /* the target carried by the link that opened the game */
+function chalName() { return CHAL && CHAL.name ? CHAL.name.charAt(0).toUpperCase() + CHAL.name.slice(1) : ''; }
+function chalPaint() {
+  const el = $('chal'); if (!el) return;
+  if (!CHAL || CHAL.stale || CHAL.self || !CHAL.score || (typeof G !== 'undefined' && G && G.mode !== CHAL.mode)) { el.className = ''; el.textContent = ''; return; }
+  el.className = 'on' + (CHAL.beaten ? ' done' : '');
+  const n = CHAL.score.toLocaleString('en-US'), nm = chalName();
+  el.textContent = CHAL.beaten ? t('chalDone', { score: n }) : (nm ? t('chalNamed', { name: nm, score: n }) : t('chalFriend', { score: n }));
+}
+function chalCheck() {
+  if (!CHAL || CHAL.beaten || CHAL.stale || CHAL.self || !CHAL.score) return;
+  if (G.mode !== CHAL.mode) return;
+  if (G.score > CHAL.score) { CHAL.beaten = true; toast(t('chalDone', { score: CHAL.score.toLocaleString('en-US') })); haptic('ok'); Sound.perfect(); }
+  chalPaint();
+}
+function applyChallenge() {
+  const c = parseChallenge(); if (!c || !c.score || c.self) return;
+  CHAL = c;
+  if (c.stale) { setTimeout(() => toast(t('chalStale', { score: c.score.toLocaleString('en-US') })), 900); return; }
+  const m = c.mode === 'daily' ? 'daily' : 'endless';
+  if (G.mode !== m) newGame(m);
+  chalPaint();
+}
 async function copyText(v) {
   try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(v); return true; } } catch (e) {}
   try {
@@ -524,6 +584,7 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 function bestKey() { return G.mode === 'daily' ? 'pp_best_daily_' + G.dailyDate : 'pp_best_endless'; }
 function getBest() { return parseInt(load(bestKey(), '0'), 10) || 0; }
 function updateHud() {
+  chalPaint();
   if (G.mode === 'level') { $('bestLbl').textContent = t('target'); $('best').textContent = G.target.toLocaleString('en-US'); }
   else { $('bestLbl').textContent = t('best'); $('best').textContent = Math.max(getBest(), G.score).toLocaleString('en-US'); }
   $('mLevelBtn').classList.toggle('on', G.mode === 'level');
@@ -603,7 +664,7 @@ function place(i, r, c) {
   const p = G.pieces[i]; if (!p || !canPlace(G.grid, p.shape, r, c)) return false;
   const now = performance.now(); G.placed++; if (G.placed === 1) __cnt("prism-pop-plays");
   for (const [y, x] of p.shape.cells) { G.grid[r + y][c + x] = p.color; G.born[r + y][c + x] = now; }
-  G.score += p.shape.n; Sound.drop(); haptic('light');
+  G.score += p.shape.n; Sound.drop(); haptic('light'); chalCheck();
   const cxp = L.bx + (c + p.shape.w / 2) * L.cell, cyp = L.by + (r + p.shape.h / 2) * L.cell;
   const { rows, cols } = fullLines(G.grid); const n = rows.length + cols.length;
   if (n > 0) {
@@ -612,7 +673,7 @@ function place(i, r, c) {
       FX.clearing.push({ r: rr_, c: cc, ci, t0: now, delay: d * 22 }); const [x, y] = cellXY(rr_, cc);
       setTimeout(() => burst(x + L.cell / 2, y + L.cell / 2, GEMS[ci], 5, 260), d * 22); G.grid[rr_][cc] = -1; });
     G.combo++; G.sinceClear = 0; const mult = 1 + (G.combo - 1) * 0.5; const gain = Math.round(10 * n * (n + 1) * mult);
-    G.score += gain; Sound.clear(n, G.combo); haptic(n > 1 ? 'heavy' : 'light'); FX.shake = Math.min(14, 3 + n * 3); FX.bump = Math.min(.04, .01 + n * .008); if (G.combo >= 2) comboPop();
+    G.score += gain; chalCheck(); Sound.clear(n, G.combo); haptic(n > 1 ? 'heavy' : 'light'); FX.shake = Math.min(14, 3 + n * 3); FX.bump = Math.min(.04, .01 + n * .008); if (G.combo >= 2) comboPop();
     const label = n >= 5 ? t('mega') : n === 4 ? t('quad') : n === 3 ? t('triple') : n === 2 ? t('double') : (G.combo >= 2 ? t('good') : '');
     popup('+' + gain, L.bx + L.size / 2, L.by + L.size * .42, '#ffd166', 34 + Math.min(n, 4) * 3);
     if (label) popup(label, L.bx + L.size / 2, L.by + L.size * .42 - 40, '#ff7ad9', 24 + n * 2);
@@ -643,6 +704,11 @@ function finish() {
   const prev = parseInt(load(bestKey(), '0'), 10) || 0, isBest = G.score >= prev && G.score > 0 && G.score > (G.prevBest || 0);
   if (G.score > prev) store(bestKey(), G.score);
   $('finalScore').textContent = G.score.toLocaleString('en-US'); $('finalSub').textContent = isBest ? t('newBest') : t('bestIs', { n: getBest().toLocaleString('en-US') });
+  if (CHAL && !CHAL.stale && !CHAL.self && G.mode === CHAL.mode && CHAL.score) {
+    const n = CHAL.score.toLocaleString('en-US');
+    $('finalSub').textContent = CHAL.beaten ? t('chalDone', { score: n }) + (isBest ? ' ' + t('newBest') : '') : t('chalFriend', { score: n });
+    $('shareBtn').textContent = CHAL.beaten ? t('sendBack') : t('share');
+  } else { $('shareBtn').textContent = t('share'); }
   $('mOver').classList.add('show'); Sound.over(); haptic('bad'); updateHud();
 }
 function doContinue() {
@@ -710,7 +776,10 @@ async function maybeInterstitial() {
    SHARE
    ================================================================ */
 function share(kind) {
-  const text = shareText(kind), link = shareLink();          // the link carries startapp=u<id>
+  __cnt('prism-pop-share');
+  const beat = !!(CHAL && CHAL.beaten && G.mode === CHAL.mode);
+  const text = beat ? t('chalBeatShare', { score: G.score.toLocaleString('en-US'), title: t('title') }) : shareText(kind);
+  const link = shareLink(G.score);                           // the link carries startapp=u<id> and the score to beat
   const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
   try { const w = tg(); if (w && typeof w.openTelegramLink === 'function') { w.openTelegramLink(url); return; } } catch (e) {}
   if (navigator.share) { try { navigator.share({ title: t('title'), text: text, url: link }).catch(function () {}); return; } catch (e) {} }
@@ -786,7 +855,7 @@ function boot() {
   lang = detectLang(); applyLang(); countShare();
   try { const w = tg(); if (w) { w.ready(); w.expand(); if (w.disableVerticalSwipes) w.disableVerticalSwipes(); if (w.setHeaderColor) w.setHeaderColor('#120d2a'); if (w.setBackgroundColor) w.setBackgroundColor('#120d2a'); } } catch (e) {}
   layout(); window.addEventListener('resize', () => { layout(); }); window.addEventListener('orientationchange', () => setTimeout(layout, 200));
-  const m = load('pp_mode', 'endless'); newGame(m === 'daily' ? 'daily' : 'endless'); layout(); showTitle();
+  const m = load('pp_mode', 'endless'); newGame(m === 'daily' ? 'daily' : 'endless'); layout(); showTitle(); applyChallenge();
   requestAnimationFrame(frame);
   if (location.hash.indexOf('debug') >= 0) window.__pp = { G, FX, L, place, newGame, showTitle, finish, levelTarget, starsFor, getStars, openLevels, startLevel, levelEnd, countGame, unlocked, totalStars, shareText, share, doContinue, doSwap, SHAPES, canPlace, fitsAnywhere, showRewarded, maybeInterstitial, CFG, I18N, t, makeSet, setSig: () => G.pieces.map(p => p && (p.color + ':' + JSON.stringify(p.shape.cells))).join('|'), setLang: l => { lang = l; applyLang(); } };
 }
