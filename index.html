@@ -202,6 +202,7 @@ const I18N = {
     playAgain: 'Play again', share: 'Share score',
     shareEndless: 'I scored {score} in {title}! Think you can beat me?',
     shareDaily: 'I scored {score} on the {date} Daily board in {title}. Same pieces for everyone, beat me!',
+    shareInvite: '{title} - fit the gems, clear the lines. Can you beat me?', shareCopied: 'Link copied - paste it in a chat',
     settings: 'Settings', sound: 'Sound', language: 'Language', newGame: 'New game', close: 'Close',
     on: 'On', off: 'Off',
     loadingAd: 'Loading ad...', adFailed: 'No ad available right now. Try again later.', adClosed: 'Ad closed early. No reward.',
@@ -238,6 +239,31 @@ function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; le
 function store(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
 function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
 const tg = () => (window.Telegram && Telegram.WebApp) || null;
+/* ---- Share attribution: the share link carries who sent it, with no server ----
+   The link is https://t.me/PrismPopGameBot?startapp=u<telegram user id>. Telegram hands that back to
+   the app as start_param, and the launch is counted once under share_u<id>, so the counter shows
+   which sharer brought which launch. */
+function startParam() {
+  try {
+    const q = new URLSearchParams(location.search || '');
+    const p = q.get('startapp') || q.get('s'); if (p) return String(p);
+    const m = /(?:^|[#&])(?:tgWebAppStartParam|s)=([^&]+)/.exec(location.hash || '');
+    if (m) return decodeURIComponent(m[1]);
+    const w = tg(); if (w && w.initDataUnsafe && w.initDataUnsafe.start_param) return String(w.initDataUnsafe.start_param);
+  } catch (e) {}
+  return '';
+}
+function myShareCode() { const id = userId(); return id === 'anon' ? '' : 'u' + id; }
+function shareLink() { const c = myShareCode(); return CFG.BOT_LINK + (c ? '?startapp=' + c : ''); }
+function countShare() { const m = /^u(\d{1,15})$/.exec(startParam()); if (m) __cnt('share_u' + m[1]); }
+async function copyText(v) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(v); return true; } } catch (e) {}
+  try {
+    const ta = document.createElement('textarea'); ta.value = v; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;'; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch (e) { return false; }
+}
 function haptic(kind) { try { const h = tg() && tg().HapticFeedback; if (!h) return; if (kind === 'light') h.impactOccurred('light'); else if (kind === 'heavy') h.impactOccurred('heavy'); else if (kind === 'ok') h.notificationOccurred('success'); else if (kind === 'bad') h.notificationOccurred('error'); } catch (e) {} }
 function todayStr() { return new Date().toISOString().slice(0, 10); }   // UTC date: same board for everyone
 function prettyDate(d) { const m = d.split('-'); return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[1] - 1] + ' ' + (+m[2]); }
@@ -556,6 +582,7 @@ function levelEnd() {
 function shareText(kind) {
   if (kind === 'stars') return t('shareTotal', { n: totalStars(), title: t('title') });
   if (kind === 'level') return t('shareLevel', { stars: starsText(G.lastStars), n: G.level, title: t('title') });
+  if (!G.score) return t('shareInvite', { title: t('title') });   // nothing scored yet: a plain invite, never "I scored 0"
   return G.mode === 'daily' ? t('shareDaily', { score: G.score, date: prettyDate(G.dailyDate), title: t('title') }) : t('shareEndless', { score: G.score, title: t('title') });
 }
 function countGame() {
@@ -683,10 +710,13 @@ async function maybeInterstitial() {
    SHARE
    ================================================================ */
 function share(kind) {
-  const text = shareText(kind);
-  const url = 'https://t.me/share/url?url=' + encodeURIComponent(CFG.BOT_LINK) + '&text=' + encodeURIComponent(text);
-  try { if (tg() && tg().openTelegramLink) { tg().openTelegramLink(url); return; } } catch (e) {}
-  window.open(url, '_blank');
+  const text = shareText(kind), link = shareLink();          // the link carries startapp=u<id>
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
+  try { const w = tg(); if (w && typeof w.openTelegramLink === 'function') { w.openTelegramLink(url); return; } } catch (e) {}
+  if (navigator.share) { try { navigator.share({ title: t('title'), text: text, url: link }).catch(function () {}); return; } catch (e) {} }
+  let win = null; try { win = window.open(url, '_blank'); } catch (e) {}
+  if (win) return;
+  copyText(text + ' ' + link).then(ok => toast(ok ? t('shareCopied') : link));   // last resort: copy it
 }
 
 /* ================================================================
@@ -753,7 +783,7 @@ function applyLang() {
    BOOT
    ================================================================ */
 function boot() {
-  lang = detectLang(); applyLang();
+  lang = detectLang(); applyLang(); countShare();
   try { const w = tg(); if (w) { w.ready(); w.expand(); if (w.disableVerticalSwipes) w.disableVerticalSwipes(); if (w.setHeaderColor) w.setHeaderColor('#120d2a'); if (w.setBackgroundColor) w.setBackgroundColor('#120d2a'); } } catch (e) {}
   layout(); window.addEventListener('resize', () => { layout(); }); window.addEventListener('orientationchange', () => setTimeout(layout, 200));
   const m = load('pp_mode', 'endless'); newGame(m === 'daily' ? 'daily' : 'endless'); layout(); showTitle();
