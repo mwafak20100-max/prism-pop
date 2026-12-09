@@ -178,6 +178,7 @@ const CFG = {
   ADSGRAM_SRC: 'https://sad.adsgram.ai/js/sad.min.js',
   ADSGRAM_BLOCK: '63571',
   TG_SDK: 'https://telegram.org/js/telegram-web-app.js',
+  SHARE_API: 'https://mwafak-games.mwafak20100.workers.dev',
   MAX_SWAPS: 2,
   INTERSTITIAL_EVERY: 2,              // one interstitial on every 2nd completed game (2, 4, 6...), never the first
   INTERSTITIAL_GAP_MS: 90000,         // and never closer together than this
@@ -782,6 +783,33 @@ async function maybeInterstitial() {
 /* ================================================================
    SHARE
    ================================================================ */
+/* Share a card: ask the games service to prepare a message with the score, a picture and a Play
+   button, then open Telegram's own share sheet with it. Falls back to the plain text share. */
+function shareCard(text, link) {
+  try {
+    const w = tg(); if (!w) return false;
+    const u = w.initDataUnsafe && w.initDataUnsafe.user; if (!u || !u.id) return false;
+    if (typeof w.shareMessage !== 'function') return false;
+    const s = String(link), i = s.indexOf('?startapp=');
+    const sp = i >= 0 ? s.slice(i + 10) : '';
+    const q = 'g=pp&u=' + encodeURIComponent(u.id) + '&s=' + encodeURIComponent(Math.round(G.score) || 0) +
+              '&sp=' + encodeURIComponent(sp) + '&n=' + encodeURIComponent(u.first_name || '');
+    fetch(CFG.SHARE_API + '/share?' + q, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok && j.id) { try { w.shareMessage(j.id, function () {}); } catch (e) { shareFallback(text, link); } }
+      else shareFallback(text, link);
+    }).catch(function () { shareFallback(text, link); });
+    return true;
+  } catch (e) { return false; }
+}
+function shareFallback(text, link) {
+  if (shareCard(text, link)) return;
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
+  try { const w = tg(); if (w && typeof w.openTelegramLink === 'function') { w.openTelegramLink(url); return; } } catch (e) {}
+  if (navigator.share) { try { navigator.share({ title: t('title'), text: text, url: link }).catch(function () {}); return; } catch (e) {} }
+  let win = null; try { win = window.open(url, '_blank'); } catch (e) {}
+  if (win) return;
+  copyText(text + ' ' + link).then(ok => toast(ok ? t('shareCopied') : link));
+}
 function share(kind) {
   __cnt('prism-pop-share');
   const beat = !!(CHAL && CHAL.beaten && G.mode === CHAL.mode);
