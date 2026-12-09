@@ -102,6 +102,8 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
 #mSet .btn{padding-top:10px;padding-bottom:10px}
 #toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(0,0,0,.8);padding:10px 16px;border-radius:12px;font:700 13px system-ui;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1}
+#hint{position:absolute;left:0;right:0;text-align:center;pointer-events:none;font:700 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;color:rgba(233,226,255,.72);padding:0 14px;text-shadow:0 1px 3px rgba(0,0,0,.65);transition:opacity .35s}
+#hint.gone{opacity:0}
 </style>
 </head>
 <body>
@@ -120,6 +122,7 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
   <div id="combo"><span class="pill"><span id="comboTxt"></span><span class="pips" id="pips"></span></span></div>
   <div id="actions"><button class="btn alt" id="swapBtn"></button></div>
   <div id="toast"></div>
+  <div id="hint" data-i18n="hint"></div>
 
   <div class="modal" id="mNoMoves"><div class="card">
     <h2 data-i18n="noMovesTitle"></h2><p data-i18n="noMovesText"></p>
@@ -190,7 +193,8 @@ const I18N = {
     levelComplete: 'Level {n} complete!', levelFailed: 'Level {n} failed', levelTry: 'Reach {n} points to clear it', levelBest: 'Best: {s} of 3 stars', totalStars: '{n} stars collected',
     star1: '1 star', starN: '{n} stars', targetReached: 'Target reached!', lvToast: 'Target {n}. Reach {m} for 3 stars.', allDone: 'All levels cleared!',
     shareLevel: 'I got {stars} on level {n} of {title}', shareTotal: 'I have collected {n} stars in {title}',
-    title: 'Prism Pop', tagline: 'Fit the gems. Clear the lines.', playEndless: 'Play', playDaily: 'Daily board', menu: 'Main menu', bestTitle: 'Best {n}',
+    title: 'Prism Pop', tagline: 'Fit the gems. Clear the lines.',
+    hint: 'Drag a piece in, or tap it then tap a cell. Full lines clear.', noFit: 'No room there', playEndless: 'Play', playDaily: 'Daily board', menu: 'Main menu', bestTitle: 'Best {n}',
     endless: 'Endless', daily: 'Daily board',
     score: 'Score', best: 'Best',
     dailyTag: 'Daily board {date}',
@@ -368,6 +372,7 @@ function layout() {
   L.cell = size / N; L.bx = (W - size) / 2; L.by = hudH + 34; L.size = size;
   L.ty = L.by + size + 14; L.th = trayH; L.slotW = W / 3;
   $('combo').style.top = (hudH + 4) + 'px';
+  { const he = $('hint'); if (he) { he.style.top = Math.min(L.ty + L.th + 2, H - 98) + 'px'; if (load('pp_hint_seen', '0') === '1') he.classList.add('gone'); } }
   sprites = {};
 }
 function shade(hex, amt) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; const f = v => Math.round(clamp(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt, 0, 255)); return 'rgb(' + f(r) + ',' + f(g) + ',' + f(b) + ')'; }
@@ -411,6 +416,7 @@ function draw(now) {
   ctx.save(); ctx.translate(sx + (L.bx + L.size / 2) * (1 - bump), sy + (L.by + L.size / 2) * (1 - bump)); ctx.scale(bump, bump);
   // board panel
   rr(ctx, L.bx - 6, L.by - 6, L.size + 12, L.size + 12, 16); ctx.fillStyle = 'rgba(10,6,30,.75)'; ctx.fill(); ctx.strokeStyle = 'rgba(160,130,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
+  if (FX.rej && now - FX.rej < 360) { const rk = 1 - (now - FX.rej) / 360; rr(ctx, L.bx - 6, L.by - 6, L.size + 12, L.size + 12, 16); ctx.strokeStyle = 'rgba(255,96,96,' + (0.95 * rk).toFixed(3) + ')'; ctx.lineWidth = 4; ctx.stroke(); }
   const gi = ghostInfo(); const hiRows = new Set(), hiCols = new Set();
   if (gi && gi.ok) { gi.lines.rows.forEach(r => hiRows.add(r)); gi.lines.cols.forEach(c => hiCols.add(c)); }
   const pulse = .5 + .5 * Math.sin(now / 110);
@@ -489,6 +495,7 @@ function burst(x, y, col, n, spd) {
   for (let i = 0; i < n; i++) { if (FX.parts.length > 420) break; const a = Math.random() * 6.283, v = (.4 + Math.random()) * spd; FX.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - spd * .5, life: .5 + Math.random() * .5, max: 1, s: 3 + Math.random() * 5, col, rot: Math.random() * 6, vr: (Math.random() - .5) * 14, dt: .016 }); }
 }
 function popup(text, x, y, col, size) { FX.pops.push({ text, x, y, col: col || '#fff', size: size || 26, t0: performance.now(), dur: 900 }); }
+function hideHint() { const el = $('hint'); if (el && !el.classList.contains('gone')) { el.classList.add('gone'); store('pp_hint_seen', '1'); } }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 1800); }
 
 /* ================================================================
@@ -572,6 +579,7 @@ function newGame(mode, level) {
 }
 function place(i, r, c) {
   const p = G.pieces[i]; if (!p || !canPlace(G.grid, p.shape, r, c)) return false;
+  hideHint();
   const now = performance.now(); G.placed++;
   for (const [y, x] of p.shape.cells) { G.grid[r + y][c + x] = p.color; G.born[r + y][c + x] = now; }
   G.score += p.shape.n; Sound.drop(); haptic('light');
@@ -716,7 +724,8 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const [x, y] = ptr(e); drag.px = x; drag.py = y; if (!drag.moved && Math.abs(x - drag.sx) + Math.abs(y - drag.sy) > 8) drag.moved = true; e.preventDefault(); });
 function endDrag(e, cancel) {
   if (!drag || e.pointerId !== drag.id) return; const gi = cancel ? null : ghostInfo(); const i = drag.i; const d = drag; drag = null;
-  if (gi && gi.ok && d.moved) place(i, gi.r, gi.c); else if (!cancel && d.moved && d.py - d.lift < L.ty - 10) { Sound.bad(); }
+  if (gi && gi.ok && d.moved) place(i, gi.r, gi.c);
+  else if (!cancel && d.moved) { Sound.bad(); haptic('bad'); FX.shake = 14; FX.rej = performance.now(); toast(t('noFit')); }
 }
 cv.addEventListener('pointerup', e => endDrag(e, false));
 cv.addEventListener('pointercancel', e => endDrag(e, true));
