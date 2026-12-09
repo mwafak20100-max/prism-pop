@@ -701,12 +701,13 @@ cv.addEventListener('pointerdown', e => {
   Sound.init(); if (G.busy || drag) return; const [x, y] = ptr(e);
   if (y < L.ty - 14 || y > L.ty + L.th + 20) return; const i = clamp(Math.floor(x / L.slotW), 0, 2); const p = G.pieces[i]; if (!p) return;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
-  drag = { i, px: x, py: y, k: 0, lift: 0, targetLift: L.cell * 1.9 + 14, id: e.pointerId }; Sound.pick(); haptic('light'); e.preventDefault();
+  const touch = (e.pointerType === 'touch');
+  drag = { i, px: x, py: y, sx: x, sy: y, moved: false, k: 0, lift: 0, targetLift: touch ? L.cell * 1.9 + 14 : L.cell * 0.55, id: e.pointerId }; Sound.pick(); haptic('light'); e.preventDefault();
 });
-cv.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const [x, y] = ptr(e); drag.px = x; drag.py = y; e.preventDefault(); });
+cv.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const [x, y] = ptr(e); drag.px = x; drag.py = y; if (!drag.moved && Math.abs(x - drag.sx) + Math.abs(y - drag.sy) > 8) drag.moved = true; e.preventDefault(); });
 function endDrag(e, cancel) {
   if (!drag || e.pointerId !== drag.id) return; const gi = cancel ? null : ghostInfo(); const i = drag.i; const d = drag; drag = null;
-  if (gi && gi.ok) place(i, gi.r, gi.c); else if (!cancel && d.py - d.lift < L.ty - 10) { Sound.bad(); }
+  if (gi && gi.ok && d.moved) place(i, gi.r, gi.c); else if (!cancel && d.moved && d.py - d.lift < L.ty - 10) { Sound.bad(); }
 }
 cv.addEventListener('pointerup', e => endDrag(e, false));
 cv.addEventListener('pointercancel', e => endDrag(e, true));
