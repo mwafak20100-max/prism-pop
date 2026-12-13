@@ -100,8 +100,6 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
 #titleChal{display:none;margin:-16px 0 20px;max-width:300px;font:800 13.5px system-ui;color:#2a1500;background:linear-gradient(180deg,#ffd166,#ffb02e);border-radius:999px;padding:8px 14px;text-align:center;box-shadow:0 4px 14px rgba(255,176,46,.35)}
 #titleChal.on{display:block}
 #chal.done{background:linear-gradient(180deg,#7ef0c0,#35c98c);color:#04231a}
-#nameIn{width:100%;max-width:300px;height:52px;border-radius:14px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font-size:22px;text-align:center;font-weight:700;margin:12px 0;outline:0;letter-spacing:0;unicode-bidi:plaintext}
-#nameIn.bad{border-color:#ff5f7a}
 .lvMedal{display:none;flex-direction:column;align-items:center;margin:2px 0 6px}
 .lvMedal.on{display:flex}
 .lvMedal .mStar{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1;color:#7a4300;background:radial-gradient(circle at 35% 28%,#fff6c0,#ffc61a 55%,#b8770a);border:4px solid #fff0a0;box-shadow:0 0 26px rgba(255,176,46,.85),inset 0 0 12px rgba(120,60,0,.55)}
@@ -160,12 +158,6 @@ select{background:#3a2a78;color:#fff;border:1px solid rgba(255,255,255,.2);borde
     <button class="btn ghost" id="lvClose" data-i18n="close"></button>
   </div></div>
 
-  <div class="modal" id="mName"><div class="card">
-    <h2 id="nameTitle">Your name</h2>
-    <input id="nameIn" maxlength="14" dir="auto" autocomplete="off" autocapitalize="words" placeholder="Type your name">
-    <button class="btn" id="nameOk">Start</button>
-  </div></div>
-
   <div class="modal" id="mLevel"><div class="card" id="lvCard">
     <h2 id="lvTitle"></h2><div class="starrow" id="lvStars"></div>
       <div class="lvMedal" id="lvMedal"><div class="mStar">★</div><div class="mName" id="lvName" dir="auto"></div></div><div class="big" id="lvScore" style="font-size:44px"></div><div class="sub" id="lvSub"></div>
@@ -213,7 +205,7 @@ const I18N = {
     levelComplete: 'Level {n} complete!', levelFailed: 'Level {n} failed', levelTry: 'Reach {n} points to clear it', levelBest: 'Best: {s} of 3 stars', totalStars: '{n} stars collected',
     star1: '1 star', starN: '{n} stars', targetReached: 'Target reached!', lvToast: 'Target {n}. Reach {m} for 3 stars.', allDone: 'All levels cleared!',
     shareLevel: 'I got {stars} on level {n} of {title}', shareTotal: 'I have collected {n} stars in {title}',
-    nameTitle: 'Your name', namePh: 'Type your name', nameOk: 'Start',
+    playerDefault: 'Player',
     shareWin: '{name} got {stars} on level {n} of {title}! Can you beat it?',
     title: 'Prism Pop', tagline: 'Fit the gems. Clear the lines.', playEndless: 'Play', playDaily: 'Daily board', donate: 'Support the game', otherGame: 'Play Flag Wars', menu: 'Main menu', bestTitle: 'Best {n}',
     endless: 'Endless', daily: 'Daily board',
@@ -677,27 +669,11 @@ function countGame() {
   const n = (parseInt(load('pp_games', '0'), 10) || 0) + 1; store('pp_games', n);
   G.interDue = n % CFG.INTERSTITIAL_EVERY === 0;      // games 2, 4, 6... ; game 1 never
 }
-const playerName = () => String(load('pp_name', '') || '').trim();
-let afterName = null;
-function askName(cb){
-  afterName = cb;
-  $('nameTitle').textContent = t('nameTitle'); $('nameIn').placeholder = t('namePh'); $('nameOk').textContent = t('nameOk');
-  $('nameIn').value = playerName();
-  $('mName').classList.add('show');
-  setTimeout(() => { try { $('nameIn').focus(); } catch (e) {} }, 80);
-}
-function saveName(){
-  const v = String($('nameIn').value || '').replace(/[<>&]/g, '').trim().slice(0, 14);
-  if (!v){ $('nameIn').classList.add('bad'); return; }
-  $('nameIn').classList.remove('bad');
-  store('pp_name', v); $('mName').classList.remove('show');
-  const f = afterName; afterName = null; if (f) f();
-}
-$('nameOk').addEventListener('click', saveName);
-$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); saveName(); } });
+/* No name prompt: the player taps Play and the game starts. The level medal and the
+   share line use a fixed name (I18N playerDefault), so nothing is left blank. */
+const playerName = () => String(load('pp_name', '') || '').trim() || t('playerDefault');
 let booted = false;
 function newGame(mode, level) {
-  if (booted && !playerName()){ askName(() => newGame(mode, level)); return; }
   if (mode === 'level') G.level = level || G.level || 1;
   G.target = levelTarget(G.level); G.reached = false; G.counted = false; G.lastStars = 0;
   G.mode = mode || G.mode; G.dailyDate = todayStr(); G.grid = emptyGrid(); G.born = Array.from({ length: N }, () => new Array(N).fill(0));
